@@ -1,0 +1,564 @@
+<!doctype html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bangla Braille Device Simulator</title>
+<style>
+  :root{
+    --green:#16a34a; --green-dark:#166534; --green-soft:#ecfdf3; --ink:#14231a; --muted:#5b6b61;
+    --line:#dfe8e2; --bg:#f6faf7; --card:#fff; --red:#dc2626; --red-soft:#fef2f2; --amber:#b45309; --amber-soft:#fffbeb;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,"Noto Sans Bengali","Segoe UI",sans-serif}
+  header{background:#fff;border-bottom:1px solid var(--line);padding:14px 16px}
+  header h1{margin:0;font-size:18px;color:var(--green-dark)}
+  header p{margin:2px 0 0;color:var(--muted);font-size:13px}
+  .tabs{display:flex;gap:4px;padding:8px 12px;background:#fff;border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5;overflow-x:auto}
+  .tabs button{border:1px solid var(--line);background:#fff;border-radius:999px;padding:7px 14px;font:inherit;color:var(--ink);cursor:pointer;white-space:nowrap}
+  .tabs button.on{background:var(--green);border-color:var(--green);color:#fff}
+  main{max-width:980px;margin:0 auto;padding:14px 12px 60px}
+  section{display:none} section.on{display:block}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px}
+  .card h2{margin:0 0 8px;font-size:15px}
+  .muted{color:var(--muted);font-size:13px}
+  .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+  button.btn{border:1px solid var(--green);background:var(--green);color:#fff;border-radius:8px;padding:7px 12px;font:inherit;cursor:pointer}
+  button.btn.ghost{background:#fff;color:var(--green-dark)}
+  button.btn:disabled{opacity:.5;cursor:default}
+  select,textarea,input[type=text]{font:inherit;border:1px solid var(--line);border-radius:8px;padding:6px 8px;background:#fff;color:var(--ink)}
+  textarea{width:100%;min-height:84px;resize:vertical}
+  /* keypad */
+  .keypad{display:grid;grid-template-columns:1fr 1fr;gap:10px;max-width:520px;margin:6px auto}
+  .hand{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+  .key{height:78px;border:2px solid var(--line);background:#fff;border-radius:12px;font:inherit;cursor:pointer;touch-action:none;user-select:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
+  .key b{font-size:15px;color:var(--green-dark)} .key i{font-style:normal;font-size:12px;color:var(--muted)}
+  .key.down{background:var(--green);border-color:var(--green-dark)} .key.down b,.key.down i{color:#fff}
+  .key.space{grid-column:1/-1;height:54px;flex-direction:row;gap:10px}
+  .motors{display:flex;justify-content:center;gap:6px;margin:8px 0 2px}
+  .motors .gap{width:26px}
+  .motor{width:34px;height:34px;border-radius:50%;border:2px solid var(--line);display:flex;align-items:center;justify-content:center;font-size:11px;color:var(--muted);background:#fff;transition:background .08s}
+  .motor.on{background:var(--green);border-color:var(--green-dark);color:#fff;box-shadow:0 0 0 6px rgba(22,163,74,.18)}
+  .strip{display:flex;flex-wrap:wrap;gap:3px;min-height:34px;font-size:26px;line-height:1.1;font-family:"Segoe UI Symbol","Noto Sans Symbols 2",sans-serif;word-break:break-all}
+  .strip span.sp{width:14px}
+  .out{min-height:56px;font-size:22px;line-height:1.6;white-space:pre-wrap;word-break:break-word;border:1px dashed var(--line);border-radius:8px;padding:8px;background:var(--green-soft)}
+  .stats{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+  .pill{border:1px solid var(--line);border-radius:999px;padding:2px 10px;font-size:12px;background:#fff}
+  .pill.warn{background:var(--amber-soft);border-color:#f3d9a4;color:var(--amber)}
+  .pill.bad{background:var(--red-soft);border-color:#f5c2c2;color:var(--red)}
+  .pill.ok{background:var(--green-soft);border-color:#b7e4c7;color:var(--green-dark)}
+  .cellgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(64px,1fr));gap:6px;max-height:300px;overflow:auto}
+  .cellcard{border:1px solid var(--line);border-radius:8px;padding:4px;text-align:center;font-size:11px;color:var(--muted);background:#fff}
+  .cellcard .g{font-size:26px;color:var(--ink);line-height:1.1;font-family:"Segoe UI Symbol","Noto Sans Symbols 2",sans-serif}
+  table{border-collapse:collapse;width:100%;font-size:13px}
+  th,td{border-bottom:1px solid var(--line);padding:5px 6px;text-align:left;vertical-align:top}
+  th{background:#f1f6f3;position:sticky;top:0}
+  .scroll{max-height:420px;overflow:auto;border:1px solid var(--line);border-radius:8px}
+  .badge{display:inline-block;padding:1px 8px;border-radius:999px;font-size:11px;border:1px solid var(--line)}
+  .b-verified-2{background:var(--green-soft);color:var(--green-dark);border-color:#b7e4c7}
+  .b-verified-1{background:#f0fdf4;color:#15803d;border-color:#bbf7d0}
+  .b-rule{background:var(--amber-soft);color:var(--amber);border-color:#f3d9a4}
+  .b-proposed{background:var(--red-soft);color:var(--red);border-color:#f5c2c2}
+  canvas{width:100%;height:auto;border:1px solid var(--line);border-radius:8px;background:#fff;display:block}
+  .xt td{text-align:center;font-variant-numeric:tabular-nums}
+  .xt td.good{background:var(--green-soft)} .xt td.bad{background:var(--red-soft);color:var(--red)} .xt td.diag{color:var(--muted)}
+  label.sl{display:grid;grid-template-columns:150px 1fr 70px;gap:8px;align-items:center;font-size:13px;margin:4px 0}
+  .verdict{padding:10px 12px;border-radius:8px;font-weight:600}
+  .verdict.pass{background:var(--green-soft);color:var(--green-dark)} .verdict.fail{background:var(--red-soft);color:var(--red)}
+  .bars{display:flex;gap:8px;align-items:flex-end;height:90px;margin-top:6px}
+  .bars div{flex:1;background:var(--green);border-radius:4px 4px 0 0;position:relative;min-height:2px}
+  .bars div span{position:absolute;bottom:100%;left:0;right:0;text-align:center;font-size:11px;color:var(--muted)}
+  .bars div em{position:absolute;top:100%;left:0;right:0;text-align:center;font-size:11px;font-style:normal;color:var(--muted)}
+  ul.tight{margin:6px 0;padding-left:20px} ul.tight li{margin:3px 0}
+  @media (max-width:520px){label.sl{grid-template-columns:110px 1fr 56px}.key{height:70px}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Bangla Braille Device Simulator</h1>
+  <p>৬টি dot key + ১টি Space key দিয়ে যেকোনো বাংলা শব্দ ও অনুচ্ছেদ লেখা, এবং ৬টি motor-এর vibration কোথায় ছড়ায় তার model। ফলাফল model-ভিত্তিক, hardware measurement না।</p>
+</header>
+
+<nav class="tabs" id="tabs">
+  <button data-tab="writer" class="on">লেখা (Writer)</button>
+  <button data-tab="haptic">Haptic ও motor বসানো</button>
+  <button data-tab="patterns">প্যাটার্ন যাচাই</button>
+  <button data-tab="design">ডিজাইন সিদ্ধান্ত</button>
+</nav>
+
+<main>
+<!-- ============================ WRITER ============================ -->
+<section id="tab-writer" class="on">
+  <div class="card">
+    <h2>৭-key ডিভাইস</h2>
+    <p class="muted">Keyboard: বাঁ হাত <b>F D S</b> = dot 1 2 3, ডান হাত <b>J K L</b> = dot 4 5 6, <b>Space</b> = ফাঁক। একসাথে চেপে সব ছেড়ে দিলে অক্ষর বসে (chord)। <b>Space + D3</b> = Backspace, <b>Space + D6</b> = Enter। ফোনে একাধিক আঙুলে স্পর্শ করুন।</p>
+    <div class="keypad" id="keypad">
+      <div class="hand">
+        <button class="key" data-k="d3"><b>D3</b><i>S</i></button>
+        <button class="key" data-k="d2"><b>D2</b><i>D</i></button>
+        <button class="key" data-k="d1"><b>D1</b><i>F</i></button>
+      </div>
+      <div class="hand">
+        <button class="key" data-k="d4"><b>D4</b><i>J</i></button>
+        <button class="key" data-k="d5"><b>D5</b><i>K</i></button>
+        <button class="key" data-k="d6"><b>D6</b><i>L</i></button>
+      </div>
+      <button class="key space" data-k="sp"><b>Space</b><i>space bar</i></button>
+    </div>
+    <div class="muted" style="text-align:center">Motor (haptic echo) — যে আঙুলের নিচে কাঁপবে</div>
+    <div class="motors" id="motorStrip"></div>
+    <div class="row" style="justify-content:center;margin-top:8px">
+      <label class="muted"><input type="checkbox" id="sound"> শব্দ (বাঁ/ডান কান = বাঁ/ডান হাত)</label>
+      <label class="muted">হসন্ত বসে
+        <select id="style"><option value="prefix">ব্যঞ্জনের আগে (Bharati নিয়ম)</option><option value="infix">দুই ব্যঞ্জনের মাঝে</option></select>
+      </label>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>লেখা অনুচ্ছেদ</h2>
+    <div class="strip" id="strip"></div>
+    <div class="out" id="out"></div>
+    <div class="stats" id="wstats"></div>
+    <div class="row" style="margin-top:10px">
+      <button class="btn" id="autotype">নমুনা অনুচ্ছেদ নিজে টাইপ হোক</button>
+      <button class="btn ghost" id="stopauto" disabled>থামাও</button>
+      <button class="btn ghost" id="playback">Haptic-এ পড়ে শোনাও</button>
+      <button class="btn ghost" id="clear">মুছে ফেলো</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>বাংলা লিখে দেখো: কোন cell, কতবার key চাপতে হবে</h2>
+    <textarea id="src"></textarea>
+    <div class="stats" id="sstats"></div>
+    <div class="row" style="margin:8px 0">
+      <button class="btn ghost" id="toWriter">Writer-এ পাঠাও</button>
+      <button class="btn ghost" id="playSrc">Haptic চালাও</button>
+    </div>
+    <div class="cellgrid" id="cellgrid"></div>
+  </div>
+</section>
+
+<!-- ============================ HAPTIC ============================ -->
+<section id="tab-haptic">
+  <div class="card">
+    <h2>Motor কোথায় বসবে: vibration কতটা ছড়ায়</h2>
+    <div class="row">
+      <label class="muted">Layout
+        <select id="layout"></select>
+      </label>
+      <span class="muted" id="layoutNote"></span>
+    </div>
+    <canvas id="heat" width="800" height="300"></canvas>
+    <p class="muted" style="margin:6px 0 0">সবুজ ছায়া = যেখানে কম্পন target level-এর চেয়ে বেশি টের পাওয়া যায় (গাঢ় = বেশি)। ছায়া যত ছোট ও কেন্দ্রিত, vibration তত স্থানীয়। ছিন্ন বৃত্ত = আঙুলের জায়গা।</p>
+    <div class="row" style="margin-top:8px" id="manual"></div>
+  </div>
+
+  <div class="card">
+    <h2>ফলাফল</h2>
+    <div id="verdict" class="verdict"></div>
+    <div class="stats" id="hstats"></div>
+    <p class="muted" style="margin-top:8px">নিচের মান: dB, সারি = যে motor চলছে, কলাম = অন্য আঙুল কতটা টের পায়। লক্ষ্য হলো সব ঘর target-এর নিচে।</p>
+    <div class="scroll"><table class="xt" id="xt"></table></div>
+    <div class="muted" style="margin-top:10px">বর্তমান pattern চললে নিষ্ক্রিয় আঙুলে "ভুতুড়ে" কম্পন (dB, target-এর নিচে থাকা ভালো):</div>
+    <div class="bars" id="ghost"></div>
+    <div style="height:22px"></div>
+  </div>
+
+  <div class="card">
+    <h2>Model-এর ধ্রুবক</h2>
+    <div id="sliders"></div>
+    <p class="muted">এগুলো placeholder। Prototype বানিয়ে accelerometer দিয়ে মাপলে (docs/DEVICE_DESIGN.md-এ ধাপ আছে) এখানে বসাতে হবে। Layout-গুলোর আপেক্ষিক তুলনা physics থেকে আসে, কিন্তু আসল dB মান না।</p>
+  </div>
+</section>
+
+<!-- ============================ PATTERNS ============================ -->
+<section id="tab-patterns">
+  <div class="card">
+    <h2>সব প্যাটার্ন ও যাচাইয়ের অবস্থা</h2>
+    <div class="row">
+      <label class="muted">দেখাও
+        <select id="pfilter">
+          <option value="all">সব</option>
+          <option value="verified-2">Verified (2 sources)</option>
+          <option value="verified-1">Verified (1 source)</option>
+          <option value="rule">Bharati নিয়ম, Bangladesh অযাচাইকৃত</option>
+          <option value="proposed">Proposed, অযাচাইকৃত</option>
+        </select>
+      </label>
+      <span class="muted" id="pcount"></span>
+    </div>
+    <div class="scroll" style="margin-top:8px"><table id="ptable"></table></div>
+  </div>
+  <div class="card">
+    <h2>যে cell দুই অর্থে ব্যবহার হয় (standard-এর নিজের সীমাবদ্ধতা)</h2>
+    <div class="scroll"><table id="coll"></table></div>
+  </div>
+  <div class="card">
+    <h2>স্বয়ংক্রিয় পরীক্ষা: লিখে আবার পড়লে একই লেখা ফেরে কি না</h2>
+    <p class="muted">প্রতিটি অক্ষর, সব কার-চিহ্ন, সব দুই-ব্যঞ্জনের যুক্তাক্ষর, তিন-ব্যঞ্জনের নমুনা, সংখ্যা, শব্দ ও বাক্য, দুই হসন্ত-নিয়মেই।</p>
+    <button class="btn" id="runTests">পরীক্ষা চালাও</button>
+    <div id="testOut" style="margin-top:10px"></div>
+  </div>
+</section>
+
+<!-- ============================ DESIGN ============================ -->
+<section id="tab-design">
+  <div id="designBody"></div>
+</section>
+</main>
+
+<script type="module">
+import {
+  encode, decode, m, maskToDots, maskToGlyph, popcount, SPACE, ENTER, keyStats, freeChords, buildTable,
+  knownCollisions, STATUS_LABEL,
+} from './braille_codec.js';
+import { LAYOUTS, DEFAULTS, summary, xtMatrix, ghostLevels, field, localizationRadius, transmissibility } from './physics.js';
+import { runSelfTest, SAMPLE_PARAGRAPH } from './selftest.js';
+
+const $ = (id) => document.getElementById(id);
+const BN = (n) => String(n).replace(/\d/g, (d) => '০১২৩৪৫৬৭৮৯'[d]);
+
+// ------------------------------------------------------------ state --
+let cells = [];
+let conjunct = 'prefix';
+let motorMask = 0, manualMask = 0;
+let audioCtx = null;
+let playToken = 0;
+
+const opts = () => ({ conjunct });
+
+// ------------------------------------------------------------ tabs --
+$('tabs').addEventListener('click', (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  for (const x of document.querySelectorAll('#tabs button')) x.classList.toggle('on', x === b);
+  for (const s of document.querySelectorAll('main > section')) s.classList.toggle('on', s.id === 'tab-' + b.dataset.tab);
+  if (b.dataset.tab === 'haptic') drawHeat();
+  if (b.dataset.tab === 'design') renderDesign();
+});
+
+// ------------------------------------------------------------ motors --
+const ORDER = [3, 2, 1, null, 4, 5, 6]; // left hand ring..index | right hand index..ring
+function buildMotorStrip() {
+  $('motorStrip').innerHTML = ORDER.map((d) => d ? `<div class="motor" data-d="${d}">D${d}</div>` : '<div class="gap"></div>').join('');
+}
+function setMotors(mask) {
+  motorMask = mask;
+  for (const el of document.querySelectorAll('#motorStrip .motor')) el.classList.toggle('on', !!(mask & (1 << (Number(el.dataset.d) - 1))));
+  drawHeat();
+}
+function buzz(mask) {
+  if (!$('sound').checked || !mask) return;
+  try {
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    for (const d of maskToDots(mask)) {
+      const o = audioCtx.createOscillator(), g = audioCtx.createGain(), p = audioCtx.createStereoPanner();
+      o.frequency.value = 150 + d * 35; p.pan.value = d <= 3 ? -0.8 : 0.8;
+      g.gain.setValueAtTime(0.0001, audioCtx.currentTime);
+      g.gain.exponentialRampToValueAtTime(0.12, audioCtx.currentTime + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + 0.16);
+      o.connect(g).connect(p).connect(audioCtx.destination);
+      o.start(); o.stop(audioCtx.currentTime + 0.18);
+    }
+  } catch { /* audio is optional */ }
+}
+function echo(mask, ms = 220) { setMotors(mask); buzz(mask); setTimeout(() => { if (motorMask === mask) setMotors(0); }, ms); }
+
+// ------------------------------------------------------------ chord input --
+const down = new Set();
+let acc = 0, spaceInChord = false;
+const KEYMAP = { KeyF: 'd1', KeyD: 'd2', KeyS: 'd3', KeyJ: 'd4', KeyK: 'd5', KeyL: 'd6', Space: 'sp' };
+
+function paintKeys() {
+  for (const el of document.querySelectorAll('.key')) el.classList.toggle('down', down.has(el.dataset.k));
+  let mask = 0; for (const k of down) if (k !== 'sp') mask |= 1 << (Number(k.slice(1)) - 1);
+  if (mask) setMotors(0);
+}
+function press(k) {
+  down.add(k);
+  if (k === 'sp') spaceInChord = true; else acc |= 1 << (Number(k.slice(1)) - 1);
+  paintKeys();
+}
+function release(k) {
+  down.delete(k); paintKeys();
+  if (down.size === 0) commitChord();
+}
+function commitChord() {
+  const dots = acc, sp = spaceInChord;
+  acc = 0; spaceInChord = false;
+  if (!dots && !sp) return;
+  if (sp && !dots) cells.push(SPACE);
+  else if (sp && dots === m('3')) cells.pop();
+  else if (sp && dots === m('6')) cells.push(ENTER);
+  else if (sp) { flash('Space + ' + maskToDots(dots).join(',') + ' নির্ধারিত নেই'); return; }
+  else { cells.push(dots); echo(dots); }
+  refreshWriter();
+}
+function flash(msg) { const w = $('wstats'); const p = document.createElement('span'); p.className = 'pill warn'; p.textContent = msg; w.prepend(p); setTimeout(() => p.remove(), 2200); }
+
+document.addEventListener('keydown', (e) => {
+  if (e.target instanceof Element && e.target.closest('textarea,input,select')) return;
+  const k = KEYMAP[e.code]; if (!k) return;
+  e.preventDefault(); if (!e.repeat) press(k);
+});
+document.addEventListener('keyup', (e) => {
+  if (e.target instanceof Element && e.target.closest('textarea,input,select')) return;
+  const k = KEYMAP[e.code]; if (!k) return;
+  e.preventDefault(); if (down.has(k)) release(k);
+});
+for (const el of document.querySelectorAll('.key')) {
+  el.addEventListener('pointerdown', (e) => { e.preventDefault(); el.setPointerCapture(e.pointerId); press(el.dataset.k); });
+  const up = (e) => { if (down.has(el.dataset.k)) release(el.dataset.k); };
+  el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
+}
+
+// ------------------------------------------------------------ writer view --
+function glyphStrip(list) {
+  return list.map((c) => c === SPACE ? '<span class="sp"></span>' : c === ENTER ? '<span title="Enter">↵</span>' : `<span title="dots ${maskToDots(c).join(',')}">${maskToGlyph(c)}</span>`).join('');
+}
+function statPills(list, host, extra = []) {
+  const s = keyStats(list);
+  const html = [
+    `<span class="pill ok">${s.cells} cell</span>`,
+    `<span class="pill">${s.chords} chord</span>`,
+    `<span class="pill">${s.spaces} space</span>`,
+    `<span class="pill">${s.presses} key press</span>`,
+    `<span class="pill ${s.wide ? 'warn' : ''}">${s.wide} চওড়া chord (৪+ আঙুল)</span>`,
+    ...extra,
+  ];
+  host.innerHTML = html.join('');
+}
+function refreshWriter() {
+  const dec = decode(cells, opts());
+  $('strip').innerHTML = glyphStrip(cells);
+  $('out').textContent = dec.text || ' ';
+  const extra = [];
+  if (dec.ambiguities.length) extra.push(`<span class="pill warn" title="standard-এ একই cell দুই অর্থে ব্যবহার হয়">${dec.ambiguities.length} অস্পষ্ট cell (অনুমান করা)</span>`);
+  if (dec.warnings.length) extra.push(`<span class="pill bad">${dec.warnings.length} অচেনা cell</span>`);
+  statPills(cells, $('wstats'), extra);
+}
+$('clear').onclick = () => { cells = []; refreshWriter(); };
+$('style').onchange = (e) => { conjunct = e.target.value; cells = []; refreshWriter(); refreshSource(); };
+$('sound').onchange = () => { if ($('sound').checked) buzz(m('1')); };
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+async function playCells(list, ms = 260) {
+  const token = ++playToken;
+  for (const c of list) {
+    if (token !== playToken) break;
+    if (c > 0) { setMotors(c); buzz(c); await sleep(ms); setMotors(0); await sleep(70); }
+    else await sleep(ms * 1.4);
+  }
+  if (token === playToken) setMotors(0);
+}
+$('playback').onclick = () => playCells(cells);
+
+let autoRun = false;
+$('autotype').onclick = async () => {
+  autoRun = true; $('autotype').disabled = true; $('stopauto').disabled = false;
+  cells = []; refreshWriter();
+  const target = encode(SAMPLE_PARAGRAPH, opts()).cells;
+  for (const c of target) {
+    if (!autoRun) break;
+    if (c === SPACE) { press('sp'); await sleep(60); release('sp'); }
+    else if (c === ENTER) { press('sp'); press('d6'); await sleep(60); release('d6'); release('sp'); }
+    else {
+      const ks = maskToDots(c).map((d) => 'd' + d);
+      ks.forEach(press); await sleep(55); ks.forEach(release);
+    }
+    await sleep(35);
+  }
+  autoRun = false; $('autotype').disabled = false; $('stopauto').disabled = true;
+};
+$('stopauto').onclick = () => { autoRun = false; };
+
+// ------------------------------------------------------------ source text --
+$('src').value = SAMPLE_PARAGRAPH;
+function refreshSource() {
+  const { cells: list, unsupported } = encode($('src').value, opts());
+  const extra = unsupported.length ? [`<span class="pill bad">অসমর্থিত: ${[...new Set(unsupported)].join(' ')}</span>`] : [];
+  statPills(list, $('sstats'), extra);
+  $('cellgrid').innerHTML = list.slice(0, 600).map((c) => c === SPACE ? '<div class="cellcard"><div class="g">␣</div>space</div>'
+    : c === ENTER ? '<div class="cellcard"><div class="g">↵</div>enter</div>'
+    : `<div class="cellcard"><div class="g">${maskToGlyph(c)}</div>${maskToDots(c).join('')}</div>`).join('');
+  return list;
+}
+$('src').addEventListener('input', refreshSource);
+$('toWriter').onclick = () => { cells = refreshSource(); refreshWriter(); };
+$('playSrc').onclick = () => playCells(refreshSource());
+
+// ------------------------------------------------------------ haptics view --
+const P = { ...DEFAULTS };
+let layoutKey = 'C';
+for (const k of Object.keys(LAYOUTS)) $('layout').insertAdjacentHTML('beforeend', `<option value="${k}">${LAYOUTS[k].name}</option>`);
+$('layout').value = layoutKey;
+$('layout').onchange = (e) => { layoutKey = e.target.value; drawHeat(); };
+
+const SLIDERS = [
+  ['f', 'Motor কম্পাঙ্ক (Hz)', 80, 300, 5], ['fn', 'Pod-এর নিজস্ব কম্পাঙ্ক (Hz)', 15, 160, 1],
+  ['zeta', 'Pod damping ratio', 0.02, 0.5, 0.01], ['alpha', 'Shell attenuation (1/mm)', 0.002, 0.1, 0.002],
+  ['targetDb', 'Target (dB)', -45, -8, 1],
+];
+$('sliders').innerHTML = SLIDERS.map(([k, label, lo, hi, st]) =>
+  `<label class="sl">${label}<input type="range" id="s_${k}" min="${lo}" max="${hi}" step="${st}" value="${P[k]}"><span id="v_${k}">${P[k]}</span></label>`).join('');
+for (const [k] of SLIDERS) $('s_' + k).oninput = (e) => { P[k] = Number(e.target.value); $('v_' + k).textContent = P[k]; drawHeat(); };
+
+$('manual').innerHTML = '<span class="muted">Pattern হাতে বেছে নাও:</span>' +
+  [1, 2, 3, 4, 5, 6].map((d) => `<label class="pill"><input type="checkbox" data-d="${d}"> D${d}</label>`).join('') +
+  '<button class="btn ghost" id="mclear">পরিষ্কার</button>';
+$('manual').addEventListener('change', (e) => {
+  if (e.target.dataset.d === undefined) return;
+  manualMask = 0; for (const c of document.querySelectorAll('#manual input')) if (c.checked) manualMask |= 1 << (Number(c.dataset.d) - 1);
+  drawHeat();
+});
+$('mclear').onclick = () => { manualMask = 0; for (const c of document.querySelectorAll('#manual input')) c.checked = false; drawHeat(); };
+
+let rafId = 0;
+function drawHeat() { cancelAnimationFrame(rafId); rafId = requestAnimationFrame(renderHaptic); }
+function renderHaptic() {
+  if (!$('tab-haptic').classList.contains('on')) return;
+  const L = LAYOUTS[layoutKey];
+  const active = motorMask | manualMask;
+  $('layoutNote').textContent = L.note;
+
+  const cv = $('heat'); const sc = 800 / L.W; cv.height = Math.round(L.H * sc);
+  const ctx = cv.getContext('2d');
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  ctx.fillStyle = '#f8fbf9'; ctx.fillRect(0, 0, cv.width, cv.height);
+  const f = field(L, P, active, 2);
+  for (let y = 0; y < f.rows; y++) for (let x = 0; x < f.cols; x++) {
+    const v = f.data[y * f.cols + x]; if (!v) continue;
+    const dB = 20 * Math.log10(v);
+    if (dB <= P.targetDb) continue; // below the target level: not felt, leave white
+    const a = Math.max(0, Math.min(1, (dB - P.targetDb) / -P.targetDb)) * 0.85;
+    if (a > 0.01) { ctx.fillStyle = `rgba(22,163,74,${a.toFixed(3)})`; ctx.fillRect(x * f.step * sc, y * f.step * sc, f.step * sc + 0.5, f.step * sc + 0.5); }
+  }
+  ctx.setLineDash([5, 4]); ctx.strokeStyle = '#94a3a0'; ctx.lineWidth = 1.5;
+  for (const fg of L.fingers) { ctx.beginPath(); ctx.arc(fg.x * sc, fg.y * sc, fg.r * sc, 0, 7); ctx.stroke(); }
+  ctx.setLineDash([]);
+  L.motors.forEach(([x, y], i) => {
+    const on = active & (1 << i);
+    ctx.beginPath(); ctx.arc(x * sc, y * sc, P.r0 * sc, 0, 7);
+    ctx.fillStyle = on ? '#16a34a' : '#fff'; ctx.fill();
+    ctx.lineWidth = L.isolated ? 3 : 1.5; ctx.strokeStyle = L.isolated ? '#166534' : '#64748b'; ctx.stroke();
+    ctx.fillStyle = on ? '#fff' : '#14231a'; ctx.font = `${Math.max(11, P.r0 * sc * 0.9)}px system-ui`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(String(i + 1), x * sc, y * sc);
+  });
+
+  const s = summary(L, P);
+  const v = $('verdict');
+  v.className = 'verdict ' + (s.pass ? 'pass' : 'fail');
+  v.textContent = s.pass
+    ? `পাস: সবচেয়ে খারাপ leakage ${s.worst.toFixed(1)} dB (target ${P.targetDb} dB, margin ${s.margin.toFixed(1)} dB)`
+    : `ব্যর্থ: সবচেয়ে খারাপ leakage ${s.worst.toFixed(1)} dB (target ${P.targetDb} dB, ${(-s.margin).toFixed(1)} dB বেশি)। D${s.wi + 1} চললে D${s.wj + 1}-এর আঙুল টের পায়।`;
+  const R = localizationRadius(L, P);
+  $('hstats').innerHTML = [
+    `<span class="pill">একই হাত: ${s.worstSameHand.toFixed(1)} dB</span>`,
+    `<span class="pill">দুই হাতের মধ্যে: ${isFinite(s.worstCrossHand) ? s.worstCrossHand.toFixed(1) + ' dB' : 'প্রযোজ্য নয়'}</span>`,
+    `<span class="pill">Pod isolation: ${L.isolated ? s.isolationDb.toFixed(1) + ' dB' : 'নেই'}</span>`,
+    `<span class="pill">Shell-এ target-এ নামে: ${R <= P.r0 ? 'pod-এর ভেতরেই' : isFinite(R) ? R.toFixed(0) + ' mm দূরে' : '৪০০ mm-এর বেশি'}</span>`,
+    ...(L.isolated && P.f / P.fn < 1.5 ? ['<span class="pill bad">f/fn &lt; 1.5: pod কম্পনকে বাড়িয়ে দেবে, নরম করো</span>'] : []),
+  ].join('');
+
+  const mx = xtMatrix(L, P);
+  $('xt').innerHTML = '<tr><th></th>' + [1, 2, 3, 4, 5, 6].map((d) => `<th>D${d} টের পায়</th>`).join('') + '</tr>' +
+    mx.map((row, i) => `<tr><th>D${i + 1} চলছে</th>` + row.map((x, j) => i === j ? '<td class="diag">—</td>'
+      : `<td class="${x <= P.targetDb ? 'good' : 'bad'}">${x.toFixed(1)}</td>`).join('') + '</tr>').join('');
+
+  const gl = ghostLevels(L, P, active);
+  $('ghost').innerHTML = gl.map((g, j) => {
+    if (g === null) return `<div style="height:100%;background:#16a34a"><span>চলছে</span><em>D${j + 1}</em></div>`;
+    if (!isFinite(g)) return `<div style="height:2px"><span>—</span><em>D${j + 1}</em></div>`;
+    const h = Math.max(2, Math.min(100, ((g + 45) / 45) * 100));
+    return `<div style="height:${h}%;background:${g <= P.targetDb ? '#86d7a5' : '#ef4444'}"><span>${g.toFixed(0)}</span><em>D${j + 1}</em></div>`;
+  }).join('');
+}
+
+// ------------------------------------------------------------ patterns view --
+const TABLE = buildTable();
+function renderPatterns() {
+  const f = $('pfilter').value;
+  const rows = TABLE.filter((r) => f === 'all' || r.status === f);
+  $('pcount').textContent = `${rows.length} টি`;
+  $('ptable').innerHTML = '<tr><th>অক্ষর</th><th>ধরন</th><th>Cell (dots)</th><th>যাচাই</th><th>নোট</th></tr>' + rows.map((r) =>
+    `<tr><td style="font-size:20px">${r.ch}</td><td>${r.name}<div class="muted">${r.group}</div></td>` +
+    `<td style="font-family:'Segoe UI Symbol',sans-serif">${r.cells.map((c) => c === SPACE ? '(ফাঁকা)' : maskToGlyph(c) + ' ' + maskToDots(c).join('')).join(' + ')}</td>` +
+    `<td><span class="badge b-${r.status}">${STATUS_LABEL[r.status]}</span></td><td class="muted">${r.note || ''}</td></tr>`).join('');
+}
+$('pfilter').onchange = renderPatterns;
+$('coll').innerHTML = '<tr><th>Cell</th><th>অর্থ ১</th><th>অর্থ ২</th><th>ডিকোডার যেভাবে ঠিক করে</th></tr>' + knownCollisions().map((c) =>
+  `<tr><td style="font-family:'Segoe UI Symbol',sans-serif;font-size:20px">${maskToGlyph(c.cell)} <span class="muted">${maskToDots(c.cell).join('')}</span></td><td>${c.a}</td><td>${c.b}</td><td>${c.rule}</td></tr>`).join('');
+
+$('runTests').onclick = () => {
+  $('testOut').textContent = 'চলছে...';
+  setTimeout(() => {
+    const r = runSelfTest();
+    $('testOut').innerHTML =
+      `<div class="verdict ${r.fail ? 'fail' : 'pass'}">${r.pass} / ${r.total} পাস, ${r.fail} ব্যর্থ, ${r.knownAmbiguous.length} টি standard-এর নিজস্ব অস্পষ্টতা</div>` +
+      '<table style="margin-top:8px"><tr><th>ধরন</th><th>পাস</th><th>ব্যর্থ</th></tr>' +
+      Object.entries(r.groups).map(([g, v]) => `<tr><td>${g}</td><td>${v.pass}</td><td>${v.fail}</td></tr>`).join('') + '</table>' +
+      `<p class="muted">অস্পষ্ট (একই cell, ভিন্ন লেখা): ${[...new Set(r.knownAmbiguous)].join(' | ')}</p>` +
+      (r.failures.length ? `<pre>${r.failures.join('\n')}</pre>` : '');
+  }, 20);
+};
+
+// ------------------------------------------------------------ design view --
+function renderDesign() {
+  const sample = encode(SAMPLE_PARAGRAPH, opts()).cells;
+  const st = keyStats(sample);
+  const fc = freeChords();
+  const spare = fc.free.map((c) => maskToDots(c).join('+')).join(' ও ');
+  const base = st.presses;
+  const bars = st.dotUse.map((n, i) => `<div style="height:${Math.max(4, (n / Math.max(...st.dotUse)) * 100)}%"><span>${n}</span><em>D${i + 1}</em></div>`).join('');
+  const sum = Object.fromEntries(Object.keys(LAYOUTS).map((k) => [k, summary(LAYOUTS[k], P)]));
+  const T = transmissibility(P.f, 40, P.zeta);
+  $('designBody').innerHTML = `
+  <div class="card"><h2>১. Button সংখ্যা: ৭টিই সর্বনিম্ন যা সত্যিই কাজ করে</h2>
+    <ul class="tight">
+      <li><b>৬টি dot key</b> যথেষ্ট: বাংলা Braille-এর সব চিহ্ন ৬-dot cell-এর ভেতরে, ৬৩টি সম্ভাব্য cell-এর মধ্যে ${fc.used}টি ব্যবহৃত, মাত্র ${fc.free.length}টি ফাঁকা (${spare})।</li>
+      <li><b>Space</b> আলাদা key না হলে শব্দের ফাঁক একটা chord হতে হবে। বাংলা লেখায় ফাঁক সবচেয়ে ঘনঘন চিহ্ন (নমুনায় ${st.cells} cell-এর ${st.spaces}টি), তাই এটা আঙুলে সহজ হওয়া দরকার।</li>
+      <li>Backspace ও Enter আলাদা key না করে <b>Space + D3</b> ও <b>Space + D6</b> chord: ৮-dot Braille-এ dot 7 ও 8 ঠিক dot 3 ও 6-এর নিচে বসে, তাই এই chord স্বাভাবিক। Space-সহ chord কখনো লেখায় আসে না, তাই কোনো cell-এর সাথে ধাক্কা লাগে না। (এই নির্ধারণ আমার প্রস্তাব, কোনো standard না।)</li>
+    </ul>
+    <table><tr><th>নকশা</th><th>Key</th><th>Space</th><th>Backspace / Enter</th><th>সমস্যা</th></tr>
+      <tr><td>৬ key</td><td>6</td><td>একটা chord (${fc.free.length ? maskToDots(fc.free[0]).join('+') : '—'})</td><td>ফাঁকা chord মাত্র ${fc.free.length}টি, দুটো কমান্ড হয় না</td><td>সবচেয়ে ঘন চিহ্নের জন্য কঠিন chord</td></tr>
+      <tr style="background:var(--green-soft)"><td><b>৭ key (প্রস্তাবিত)</b></td><td>7</td><td>১টি press</td><td>Space + D3 / Space + D6</td><td>দুই কমান্ড মুখস্থ করতে হয়</td></tr>
+      <tr><td>৯ key (Perkins)</td><td>9</td><td>১টি press</td><td>আলাদা key</td><td>দুটো বাড়তি key, বাড়তি খরচ ও জায়গা</td></tr>
+    </table>
+    <p class="muted">নমুনা অনুচ্ছেদ: ${st.cells} cell, ${st.presses} key press, ${st.wide}টি ৪+ আঙুলের chord।</p>
+    <div class="muted">কোন আঙুল কতবার (আঙুলের চাপ বণ্টন):</div>
+    <div class="bars" style="height:80px">${bars}</div><div style="height:22px"></div>
+  </div>
+
+  <div class="card"><h2>২. Motor বসানো: প্রতি আঙুলের নিচে একটা, আলাদা নরম pod-এ</h2>
+    <ul class="tight">
+      <li><b>এক আঙুলের নিচে ২×৩</b> (layout A) চলে না: coin motor ১২ mm-এর কাছে বসানো যায় না, আর একই শক্ত board-এ প্রতিবেশী ${sum.A.worst.toFixed(1)} dB-এ টের পায়।</li>
+      <li><b>প্রতি আঙুলে একটা motor, শক্ত shell</b> (layout B): দুই হাতের মধ্যে ভালো (${sum.B.worstCrossHand.toFixed(1)} dB), কিন্তু একই হাতের পাশের আঙুলে ${sum.B.worstSameHand.toFixed(1)} dB, target ${P.targetDb} dB-এর চেয়ে অনেক বেশি।</li>
+      <li><b>প্রতি আঙুলে একটা motor, আলাদা নরম pod</b> (layout C): mass-spring isolation T = ${T.toFixed(3)} (${(20 * Math.log10(T)).toFixed(0)} dB), সবচেয়ে খারাপ leakage ${sum.C.worst.toFixed(1)} dB, তাই পাস।</li>
+      <li>Pod নরম হতে হবে যাতে নিজস্ব কম্পাঙ্ক fn ≤ motor কম্পাঙ্ক ÷ ৩ (200 Hz motor-এ ≈ 60 Hz বা কম), কারণ f/fn ≈ ১ হলে pod কম্পন কমায় না, বাড়ায়।</li>
+      <li>Dot 1-3 বাঁ হাতের তর্জনী-মধ্যমা-অনামিকার নিচে, dot 4-6 ডান হাতের। আঙুলগুলোই key চাপে, তাই key cap-এর নিচে motor বসলে "যে আঙুল চেপেছে সেটাই কাঁপে"।</li>
+      <li>এক আঙুলে ২×৩ cell চাইলে সেটা vibration না, <b>piezo বা solenoid pin</b>-এর refreshable cell (যেমন বাণিজ্যিক Braille display)। ওতে ছড়ানো সমস্যা নেই, কিন্তু প্রতি cell-এর খরচ অনেক বেশি।</li>
+    </ul>
+    <p class="muted">এই সংখ্যাগুলো model থেকে, মাপা না। Prototype-এ accelerometer বসিয়ে মেলাতে হবে।</p>
+  </div>
+
+  <div class="card"><h2>৩. যা এখনো অযাচাইকৃত (লেখার আগে ঠিক করতে হবে)</h2>
+    <ul class="tight">
+      <li><b>কার-চিহ্ন:</b> Bharati Braille-এ আলাদা কার cell নেই, স্বরবর্ণের পুরো cell ব্যঞ্জনের পরে বসে। বাংলাদেশের জন্য এটা কোনো উৎসে নিশ্চিত করতে পারিনি।</li>
+      <li><b>যুক্তাক্ষর:</b> Bharati-তে হসন্ত (dot 4) ব্যঞ্জনের আগে বসে। বাংলাদেশে এটা ব্যঞ্জনের মাঝে বসে কি না জানি না, তাই সিমুলেটরে দুটোই বেছে নেওয়া যায়।</li>
+      <li><b>বন্ধনী ( ) ও শব্দের ফাঁক:</b> Bangla-নির্দিষ্ট উৎস পাইনি, তাই "proposed"।</li>
+      <li><b>বাংলাদেশের জাতীয় Braille কোড:</b> মূল নথি অনলাইনে পাইনি। Wikipedia ও Bharati Braille-এর ওপর ভরসা করেছি। কোনো দৃষ্টিপ্রতিবন্ধী শিক্ষা প্রতিষ্ঠান বা বাংলাদেশ অন্ধ কল্যাণ সংস্থার কাছ থেকে চার্ট নিয়ে মেলাতে হবে।</li>
+      <li><b>${knownCollisions().length}টি cell দুই অর্থে ব্যবহার হয়</b> (প্যাটার্ন ট্যাবে তালিকা), যেমন ফ ও !, ণ ও সংখ্যা-চিহ্ন। ডিকোডার প্রসঙ্গ দেখে অনুমান করে, কিন্তু "লাফ" ও "লা!" একই cell। একটা ভাষা-মডেল দিয়ে এই অনুমান ভালো করা যায়, এটা AI-র একটা বাস্তব কাজ।</li>
+    </ul>
+  </div>`;
+}
+
+// ------------------------------------------------------------ init --
+buildMotorStrip();
+refreshWriter();
+refreshSource();
+renderPatterns();
+renderDesign();
+</script>
+</body>
+</html>
