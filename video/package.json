@@ -4,6 +4,8 @@
   "version": "0.0.1",
   "scripts": {
     "cells": "node scripts/make_cells.mjs",
+    "tutor-data": "node scripts/make_tutor.mjs",
+    "render:tutor": "remotion render src/index.ts BrailleTutor out/braille_tutor_raw.mp4",
     "studio": "remotion studio src/index.ts",
     "render": "remotion render src/index.ts BrailleWriter out/braille_writer_raw.mp4"
   },
