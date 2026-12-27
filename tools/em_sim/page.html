@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ESP32 থেকে Braille dot: simulation</title>
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  body { font: 15px/1.5 "Nirmala UI", "Noto Sans Bengali", "Segoe UI", sans-serif; color: #14231a; background: #eef3f0; height: 100vh; display: grid; grid-template: minmax(0, 1fr) 330px / minmax(0, 1fr) 320px; }
+  #view { position: relative; min-width: 0; min-height: 0; overflow: hidden; }
+  #view canvas { display: block; touch-action: none; cursor: grab; }
+  #scope { grid-row: 2; min-width: 0; background: #fff; border-top: 1px solid #d5dfd9; position: relative; }
+  #scope canvas { width: 100%; height: 100%; display: block; cursor: pointer; }
+  aside { grid-row: 1 / 3; grid-column: 2; background: #fff; border-left: 1px solid #d5dfd9; padding: 18px; overflow-y: auto; }
+  h1 { font-size: 19px; line-height: 1.35; }
+  h2 { font-size: 14px; margin: 18px 0 6px; color: #166534; }
+  .row { display: flex; flex-wrap: wrap; gap: 6px; }
+  button { font: inherit; padding: 6px 12px; border: 1px solid #b9c8bf; border-radius: 6px; background: #fff; color: inherit; cursor: pointer; }
+  button[aria-pressed=true] { background: #166534; border-color: #166534; color: #fff; }
+  button:focus-visible, input:focus-visible { outline: 3px solid #86c99b; outline-offset: 1px; }
+  input[type=range] { width: 100%; accent-color: #166534; display: block; }
+  label.s { display: block; margin-top: 8px; } label.s b { font-variant-numeric: tabular-nums; }
+  #cell { display: grid; grid-template-columns: 56px 56px; grid-auto-flow: column; grid-template-rows: repeat(3, auto); gap: 6px; }
+  #result { padding: 10px 12px; border-radius: 6px; background: #e3f1e7; margin-top: 14px; }
+  #result.bad { background: #fbe6e3; }
+  #now { position: absolute; left: 16px; top: 12px; background: #fffd; padding: 6px 12px; border-radius: 6px; font-variant-numeric: tabular-nums; }
+  p.note { color: #4b5c52; font-size: 13.5px; margin-top: 16px; }
+  @media (max-width: 760px) { body { display: block; height: auto; } #view { height: 50vh; } #scope { height: 330px; } aside { border-left: 0; } }
+</style>
+</head>
+<body>
+<div id="view"><div id="now"></div></div>
+<div id="scope"><canvas></canvas></div>
+<aside>
+  <h1>ESP32-এর signal-এ dot ওঠে-নামে কি না</h1>
+  <h2>অক্ষর পাঠাও</h2>
+  <div class="row" id="letter"><button data-v="28">আ</button><button data-v="13">ম</button><button data-v="23">র</button><button data-v="63">সব ওঠাও</button><button data-v="0">সব নামাও</button></div>
+  <h2>অথবা নিজে dot বাছো</h2>
+  <div id="cell"></div>
+  <div id="result" role="status"></div>
+  <h2>দেখার গতি</h2>
+  <div class="row" id="speed"><button data-v="1">আসল গতি</button><button data-v="0.1">১০ গুণ ধীর</button><button data-v="0.02">৫০ গুণ ধীর</button></div>
+  <h2>কোথা থেকে দেখবে</h2>
+  <div class="row" id="cam"><button data-v="six">৬টি একসাথে</button><button data-v="one">চলমান dot কাছ থেকে</button></div>
+  <h2>পরিস্থিতি বদলে দেখো</h2>
+  <label class="s">Dot-এর ওপর আঙুলের চাপ: <b id="fO"></b><input type="range" id="f" min="0" max="20" step="0.5" value="0"></label>
+  <label class="s">Supply voltage: <b id="vO"></b><input type="range" id="v" min="2" max="5" step="0.1" value="5"></label>
+  <label class="s">ঘর্ষণ (friction): <b id="mO"></b><input type="range" id="m" min="0.1" max="1" step="0.05" value="0.3"></label>
+  <p class="note">এখানে আসল firmware (em_dots.h) চলছে, আর coil, magnet ও cam পদার্থবিজ্ঞানের সূত্রে হিসাব হচ্ছে। এটা simulation, বানানো যন্ত্রের মাপ নয়।</p>
+</aside>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>/*PHYSICS*/</script>
+<script>
+const D = /*GEOM*/null, T = /*TABLES*/null, WASM = "/*WASM*/";
+const $ = s => document.querySelector(s), view = $('#view');
+/*GEO*/
+// ---- the simulated board ----
+const board = new EM.Board(T, {}, { record: true });
+board.fw = new WebAssembly.Instance(new WebAssembly.Module(bytes(WASM)), { env: board.env }).exports;
+let rec = [], play = 0, mask = 28, speed = .1, camMode = 'six';
+const bn = (x, d = 0) => x.toFixed(d).replace(/\d/g, c => '০১২৩৪৫৬৭৮৯'[c]);
+function send(m) {
+  mask = m;
+  for (const d of board.d) Object.assign(d.p, { finger: +$('#f').value, V: +$('#v').value, muB: +$('#m').value, muP: +$('#m').value });
+  board.rec = []; board.next = board.t; const t0 = board.t;
+  board.fw.show(m); board.run(.04);
+  rec = board.rec; rec.forEach(r => r.t -= t0); play = 0;
+  const bad = board.d.map((d, i) => (m >> i & 1 ? d.up : d.down) ? 0 : i + 1).filter(Boolean);
+  rec.bad = bad;
+  document.querySelectorAll('#cell button').forEach((b, i) => b.setAttribute('aria-pressed', !!(m >> i & 1)));
+  document.querySelectorAll('#letter button').forEach(b => b.setAttribute('aria-pressed', +b.dataset.v === m));
+}
+function result() {
+  const r = $('#result'), done = play >= rec[rec.length - 1].t, bad = rec.bad; r.className = done && bad.length ? 'bad' : '';
+  const s = !done ? 'Signal যাচ্ছে…' : bad.length ? `ব্যর্থ: ${bad.map(i => 'D' + i).join(', ')} ঠিক জায়গায় যায়নি।` : `সফল: ৬টি dot-ই ঠিক জায়গায়, ${bn(324)} ms-এ। Coil এখন বন্ধ।`;
+  if (r.textContent !== s) r.textContent = s;
+}
+// ---- 3D ----
+const scene = new THREE.Scene(); scene.background = new THREE.Color('#eef3f0');
+const cam = new THREE.PerspectiveCamera(30, 1, 1, 2000); cam.up.set(0, 0, 1);
+const ren = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); ren.setPixelRatio(Math.min(devicePixelRatio, 2)); view.appendChild(ren.domElement);
+scene.add(new THREE.HemisphereLight('#fff', '#8fa096', .75)); const sun = new THREE.DirectionalLight('#fff', .6); sun.position.set(-60, -90, 140); scene.add(sun);
+const solid = c => new THREE.MeshStandardMaterial({ color: c, roughness: .6, side: THREE.DoubleSide }), glass = (c, o) => new THREE.MeshStandardMaterial({ color: c, transparent: true, opacity: o, depthWrite: false, side: THREE.DoubleSide });
+const LOOK = { cam: solid('#d9a227'), magnet: solid('#b3261e'), pin: solid('#fbfbf8'), core: solid('#2b2f2d'), collar: glass('#5f8aa3', .45), upper: glass('#7f8f86', .1), lower: glass('#4c5a52', .13) };
+const G = {}; for (const k of [...Object.keys(LOOK), 'coil']) G[k] = geo(D.parts[k]);
+const mods = D.pos.map(([x, y]) => { const g = new THREE.Group(); g.m = {}; for (const k in G) { const m = new THREE.Mesh(G[k], k === 'coil' ? solid('#b5622f') : LOOK[k]); g.add(m); g.m[k] = m; } g.position.set(x, y, 0); scene.add(g); return g; });
+const panel = new THREE.Mesh(geo(D.panel), glass('#b9cfc2', .13)); scene.add(panel);
+const orb = { az: -1.9, el: .3, r: 230, t: new THREE.Vector3(52, 84, -12) };
+function pose(f) {
+  mods.forEach((g, i) => {
+    for (const k of ['cam', 'magnet']) { g.m[k].position.z = D.ZA; g.m[k].rotation.y = f.psi[i] * Math.PI / 180; }
+    g.m.pin.position.z = D.ZA + D.R + D.E * Math.cos((D.DN + D.LOBE) * Math.PI / 180) + f.y[i];
+    const a = Math.min(1, Math.abs(f.i[i])); g.m.coil.material.emissive.setRGB(f.i[i] > 0 ? a : 0, a * .15, f.i[i] < 0 ? a : 0);
+  });
+}
+// ---- oscilloscope ----
+const sc = $('#scope canvas'), x0 = 118;
+const PINS = ['GPIO21 · chip 1', 'GPIO22 · chip 2', 'GPIO4 · chip 3', 'GPIO13 · A', 'GPIO15 · B', 'GPIO2 · দিক'];
+let stat;
+function drawScope() {                             // static traces, redrawn only for new data / size
+  const w = sc.clientWidth, h = sc.clientHeight, r = devicePixelRatio || 1; stat = document.createElement('canvas'); stat.width = sc.width = w * r; stat.height = sc.height = h * r;
+  const c = stat.getContext('2d'); c.scale(r, r); c.font = '12px "Nirmala UI", "Segoe UI", sans-serif'; c.textBaseline = 'middle';
+  const end = rec[rec.length - 1].t, X = t => x0 + t / end * (w - x0 - 14), row = (h - 26) / 14.4; let y = 8;
+  const label = (s, yy, col = '#14231a') => { c.fillStyle = col; c.fillText(s, 10, yy); };
+  const trace = (f, y, H, col, lo, hi, fill) => { c.beginPath(); rec.forEach((q, i) => c[i ? 'lineTo' : 'moveTo'](X(q.t), y + H - (f(q) - lo) / (hi - lo) * H)); c.strokeStyle = col; c.lineWidth = 1.5; c.stroke(); if (fill) { c.lineTo(X(end), y + H); c.lineTo(X(rec[0].t), y + H); c.fillStyle = fill; c.fill(); } };
+  PINS.forEach((n, i) => { label(n, y + row * .45); trace(q => q.pin[i], y, row * .72, '#1d5fa8', 0, 1, '#1d5fa822'); y += row; });
+  label('Coil current', y + row); c.strokeStyle = '#d5dfd9'; c.beginPath(); c.moveTo(x0, y + row * .95); c.lineTo(w - 14, y + row * .95); c.stroke();
+  trace(q => q.i.reduce((a, b) => Math.abs(b) > Math.abs(a) ? b : a, 0), y, row * 1.9, '#b5451b', -1.6, 1.6); y += row * 2.2;
+  for (let i = 0; i < 6; i++) { label('Dot D' + (i + 1) + ' উচ্চতা', y + row * .5); trace(q => q.y[i], y, row * .78, '#166534', 0, 1.9, '#16653422'); y += row; }
+  c.fillStyle = '#4b5c52'; c.textAlign = 'center'; for (let t = 0; t <= end * 1e3; t += 50) c.fillText(t + ' ms', Math.max(x0 + 12, Math.min(w - 26, X(t * 1e-3))), h - 9);
+  sc.X = X; sc.end = end; sc.R = r;
+}
+sc.onpointerdown = sc.onpointermove = e => { if (e.buttons) play = Math.max(0, Math.min(1, (e.offsetX - x0) / (sc.clientWidth - x0 - 14))) * sc.end; };
+// ---- controls ----
+for (let i = 0; i < 6; i++) { const b = document.createElement('button'); b.textContent = 'D' + (i + 1); b.onclick = () => go(mask ^ 1 << i); $('#cell').append(b); }
+const go = m => { send(m); drawScope(); };
+$('#letter').onclick = e => e.target.dataset.v && go(+e.target.dataset.v);
+const choose = (id, v, f) => { const set = v => { document.querySelectorAll(id + ' button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === v)); f(v); }; $(id).onclick = e => e.target.dataset.v && set(e.target.dataset.v); set(v); };
+choose('#speed', '0.1', v => speed = +v); choose('#cam', 'one', v => { camMode = v; orb.r = v === 'one' ? 95 : 230; });
+const labels = () => { $('#fO').textContent = bn(+$('#f').value, 1) + ' গ্রাম'; $('#vO').textContent = bn(+$('#v').value, 1) + ' V'; $('#mO').textContent = bn(+$('#m').value, 2); };
+for (const id of ['#f', '#v', '#m']) { $(id).oninput = labels; $(id).onchange = () => go(mask); } labels();
+const el = ren.domElement; let p0; el.onpointerdown = e => { p0 = [e.clientX, e.clientY]; el.setPointerCapture(e.pointerId); }; el.onpointerup = () => p0 = 0;
+el.onpointermove = e => { if (!p0) return; orb.az -= (e.clientX - p0[0]) * .008; orb.el = Math.max(-1, Math.min(1.5, orb.el + (e.clientY - p0[1]) * .008)); p0 = [e.clientX, e.clientY]; };
+el.addEventListener('wheel', e => { e.preventDefault(); orb.r = Math.max(40, Math.min(600, orb.r * Math.exp(e.deltaY * .001))); }, { passive: false });
+function size() { const w = view.clientWidth, h = view.clientHeight; ren.setSize(w, h); cam.aspect = w / h; cam.updateProjectionMatrix(); drawScope(); }
+let last = 0;
+function tick(t) {
+  const dt = Math.min(.05, (t - last) / 1e3); last = t; play = Math.min(rec[rec.length - 1].t, play + dt * speed);
+  const f = rec[Math.min(rec.length - 1, Math.max(0, Math.round(play / board.every) - 1))]; pose(f); result();
+  const act = f.i.findIndex(i => Math.abs(i) > .01), dot = Math.min(5, Math.floor(play / .054));
+  $('#now').textContent = `${bn(play * 1e3)} ms · ` + (act >= 0 ? `D${act + 1}: ${f.i[act] > 0 ? 'ওঠাও' : 'নামাও'} signal, ${bn(Math.abs(f.i[act]), 2)} A, উচ্চতা ${bn(Math.abs(f.y[act]), 2)} mm` : 'current নেই');
+  const goal = camMode === 'one' ? [...D.pos[dot], -12] : [52, 84, -12]; orb.t.lerp(new THREE.Vector3(...goal), .15);
+  cam.position.set(orb.t.x + orb.r * Math.cos(orb.el) * Math.cos(orb.az), orb.t.y + orb.r * Math.cos(orb.el) * Math.sin(orb.az), orb.t.z + orb.r * Math.sin(orb.el)); cam.lookAt(orb.t);
+  ren.render(scene, cam);
+  const c = sc.getContext('2d'); c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, sc.width, sc.height); c.drawImage(stat, 0, 0); c.fillStyle = '#14231a'; c.fillRect(sc.X(play) * sc.R, 0, 1.5 * sc.R, sc.height - 18 * sc.R);
+  requestAnimationFrame(tick);
+}
+send(28); size(); addEventListener('resize', size); requestAnimationFrame(tick);
+</script>
+</body>
+</html>

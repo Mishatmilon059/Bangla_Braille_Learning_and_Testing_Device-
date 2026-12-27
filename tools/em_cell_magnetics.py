@@ -4,7 +4,7 @@ A permanent magnet on the cam axis sits above a cored coil. Two torques matter:
   detent : magnet attracted to the unpowered core. Holds the dot in either state.
   coil   : what the 50 ms pulse adds. Must beat detent + load over the whole swing.
 Magnetostatic estimate (core split into slices, linear permeability), NOT a
-measurement. psi = magnet angle from vertical; the stops limit it to 15..165 deg.
+measurement. psi = magnet angle from vertical; the stops limit it to 30..150 deg.
 """
 import numpy as np
 MU0 = 4e-7 * np.pi
@@ -28,7 +28,7 @@ def h_loops(NI, radii, zs, obs, nseg=32):
             H += (np.cross(dl[None], d) / r[..., None]**3).sum(1)
     return H * NI / (len(radii) * len(zs)) / (4 * np.pi)
 
-def solve(mag_d, mag_t, Br, core_d, core_top, core_l, chi, coil_ri, coil_ro, coil_top, coil_l, NI, n=24):
+def solve(mag_d, mag_t, Br, core_d, core_top, core_l, chi, coil_ri, coil_ro, coil_top, coil_l, NI, n=24, dx=0, energy=False):
     """mm in, mN.m out. Heights are distances below the cam axis."""
     k = 1e-3; a = core_d / 2 * k; L = core_l * k; dz = L / n
     zc = -core_top * k - (np.arange(n) + .5) * dz; zi = -core_top * k - np.arange(n + 1) * dz
@@ -47,8 +47,8 @@ def solve(mag_d, mag_t, Br, core_d, core_top, core_l, chi, coil_ri, coil_ro, coi
     csrc = np.array([[x, y, z] for z in zi for x, y in xy]); cq = np.repeat(qs, len(w)) * np.tile(w, n + 1) * np.pi * a * a
     psi = np.radians(np.arange(10, 171, 5)); Ud, Uc = [], []
     for t in psi:
-        ax = np.array([np.sin(t), 0, np.cos(t)]); e1 = np.array([np.cos(t), 0, -np.sin(t)]); e2 = np.array([0, 1., 0])
-        face = mxy[:, :1] * e1 + mxy[:, 1:] * e2
+        ax = np.array([np.sin(t), 0, np.cos(t)]); e1 = np.array([np.cos(t), 0, -np.sin(t)]); e2 = np.array([0, 1., 0]); o = np.array([dx * k, 0, 0])
+        face = o + mxy[:, :1] * e1 + mxy[:, 1:] * e2
         q = M * mw * np.pi * mr**2
         H = h_charges(np.r_[q, -q], np.r_[face + h * ax, face - h * ax], core).reshape(n, -1, 3)
         Hm = (H * w[None, :, None]).sum(1); Mz = S @ Hm[:, 2]
@@ -57,6 +57,7 @@ def solve(mag_d, mag_t, Br, core_d, core_top, core_l, chi, coil_ri, coil_ro, coi
         pts = np.concatenate([face + s * h * ax for s in (-.67, 0, .67)])
         Hc = h_charges(cq, csrc, pts) + h_loops(NI, rad, zz, pts)
         Uc.append(-MU0 * M * np.pi * mr**2 * 2 * h * ((Hc @ ax) * np.tile(mw, 3)).sum() / 3)
+    if energy: return np.degrees(psi), np.array(Ud), np.array(Uc)
     return np.degrees(psi), -np.gradient(Ud, psi) * 1e3, -np.gradient(Uc, psi) * 1e3
 
 def coil(ri, ro, l, wire, over, V):

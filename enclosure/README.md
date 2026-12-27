@@ -234,13 +234,13 @@ before publishing or selling anything based on it.
 | Layout | 6 dots at 3.1 mm in one block | 1 dot per block, on the panel's 30 mm grid |
 | Magnet | 1 x 0.5 mm | 4 x 2 mm |
 | Ferrite core | 1 x 10 mm | 4 x 15 mm |
-| Coil | 2.5 mm OD, 0.05 mm wire | 10 mm OD, 0.15 mm wire, ~595 turns, ~14 ohm |
+| Coil | 2.5 mm OD, 0.05 mm wire | 10 mm OD, 34 SWG (0.23 mm) wire, ~254 turns, ~2.4 ohm |
 | Pin | 1.6 mm | 5 mm, 1.49 mm travel |
 | Body | 19.7 x 7.4 mm | 21 x 15 mm, 36.3 mm deep below the panel |
 
 Per module: `collar`, `pin`, `upper`, `cam`, `lower`, `bobbin` (all .stl), one
 4 x 2 mm N52 magnet, one 4 x 15 mm ferrite rod, two M2 x 25 screws, a small
-21 x 15 mm board, 0.15 mm enamelled wire. Print the cam and pin in resin.
+21 x 15 mm board, 34 SWG enamelled wire. Print the cam and pin in resin.
 
 Assembly: glue the magnet in the cam and wind the bobbin. Push the collar
 through the panel from above and glue it into `upper` from below, which clamps
@@ -248,12 +248,19 @@ the panel. Drop in the pin, then the cam in `lower`, close, and fit the two
 screws through the board.
 
 - **Driver:** the coil needs current in both directions, which the ULN2803A
-  cannot do. Use an H-bridge per dot (3 x DRV8833), one 50 ms pulse at a time.
-- **Estimates** (`tools/em_cell_magnetics.py`): 5 V, 0.36 A, 1.8 W during the
-  pulse, 0 W after it. The pulse has about 4-5 times the torque needed to lift
-  the pin, but only about 2 g to spare against a finger at the worst angle, so
-  raise the dots **before** the learner touches them. Once up, the cam is over
-  centre and a finger cannot push it down.
+  cannot do. Use 3 x DRV8833, wired as in `firmware/em_dots_test/em_dots.h`; it
+  needs only the six GPIOs the motors used. Never put a steady 5 V on the coil:
+  it is PWMed to 1.2 A because full voltage exceeds the DRV8833's 1.5 A.
+- **Simulation:** open `em_dot_sim.html`. It runs the real `em_dots.h`, compiled
+  to WebAssembly, against a model of the driver, coil, magnet, cam, friction and
+  pin. `node tools/em_sim/check.mjs` repeats the checks. Results, **calculated,
+  not measured**: all 64 patterns work, a dot rises in about 15 ms, a letter
+  takes 324 ms, and 2016 of 2016 dots with random build errors work.
+- **Hands off while the dots move:** a dot rises or drops only if less than about
+  2.5 g rests on it. Move the dots first, then let the learner touch them. Once
+  up, the cam is over centre and a finger cannot push it down.
+- **Keep magnets away:** a stray torque above about 0.037 mN.m can knock an idle
+  dot over. The speaker's effect has not been measured; test it beside a dot.
 - **Checks:** `python tools/gen_em_cell.py` (needs numpy, manifold3d) tests every
   part for watertightness, collisions over the whole swing, the stops, and the
   fit against the real `top_panel.stl`, and writes nothing if one fails.
