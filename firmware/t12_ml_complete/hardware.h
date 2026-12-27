@@ -190,15 +190,27 @@ static bool submit_pressed() {
 // Vibration motors (through the ULN2803A)
 // ---------------------------------------------------------------------------
 
+#if DOT_SERVO
+#include "servo_dots.h"
+#endif
+
 static void motors_begin() {
+#if DOT_SERVO
+  servo_dots_begin();
+#else
   for (int i = 0; i < 6; i++) {
     pinMode(PIN_MOTOR[i], OUTPUT);
     digitalWrite(PIN_MOTOR[i], MOTOR_ACTIVE_HIGH ? LOW : HIGH);
   }
+#endif
 }
 
 static inline void motor_set(int i, bool on) {
+#if DOT_SERVO
+  servo_dot_set(i, on);
+#else
   digitalWrite(PIN_MOTOR[i], (MOTOR_ACTIVE_HIGH ? on : !on) ? HIGH : LOW);
+#endif
 }
 
 static void motors_all_off() {

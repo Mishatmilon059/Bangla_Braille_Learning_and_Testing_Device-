@@ -36,6 +36,10 @@ static const int PIN_SUBMIT = 12;
 static const int PIN_MOTOR[6] = { 21, 13, 22, 2, 15, 4 };
 #define MOTOR_ACTIVE_HIGH 1
 
+// 0 = coin motors through the ULN2803A. 1 = SG90 servo dots that push up under
+// the finger (enclosure/servo_cell); same six pins, see servo_dots.h.
+#define DOT_SERVO 0
+
 // --- DFPlayer Mini, UART2 --------------------------------------------------
 // Put a 1k resistor in series with the DFPlayer's RX line: it is a 3.3V-logic
 // part fed from 5V and the resistor limits current into its input protection.

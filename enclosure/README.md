@@ -216,6 +216,38 @@ Flat and thin, it prints supportless, flat side down, same as the top panel.
 | Degenerate triangles | 0 |
 | Total | 1,932 triangles, 83,489.0 mm3 |
 
+## Servo dot: pushes up under a resting finger (recommended)
+
+`servo_cell/` replaces each coin motor with an SG90 servo turning a ring cam
+that lifts a 5 mm pin by 2 mm. The learner keeps the fingers in place and feels
+the dots push up one after another. It fits the panel that is already printed.
+Open `servo_dot_sim.html` to watch it. **Designed and simulated only; nothing
+has been printed or measured yet.**
+
+Why not the magnetic dot below: it stalls under about 2.5 g, and a magnet large
+enough to lift a finger would also flip its neighbours 30 mm away.
+
+Per dot: `housing`, `cam`, `pin`, `collar` (.stl), one SG90 with its own screws.
+Housing on an FDM printer; cam and pin in resin or fine FDM.
+
+1. **Measure your SG90 first.** Clones differ; set the numbers at the top of
+   `tools/gen_servo_cell.py` and rerun it.
+2. Run `firmware/tests/t_servo_dot`, send `d`, and with the servo in that
+   position press the cam on with the notch over the end of the case nearest the
+   shaft. Fix it with the servo's small centre screw.
+3. Push the collar through the panel from above and glue it into the housing.
+   Drop the pin in from below, then screw the servo in by its ears. Dots 1-3
+   have the long end of the servo to the left, dots 4-6 to the right.
+4. Set `DOT_SERVO 1` in `firmware/t12_ml_complete/pins.h`. The signal wires go
+   straight to the six motor GPIOs, **not** through the ULN2803A. Give the
+   servos their own 5 V 2 A supply with 1000 uF and a common ground.
+
+`node tools/servo_sim/check.mjs` runs the tutor's own `motors_show_sequential()`
+against simulated servos: all 63 patterns push the right dots in the right
+order, one at a time, about 110 ms after the signal; 1998 of 1998 dots with
+random friction, mounting error and 0-200 g fingers work. The servo figures are
+published values, not measurements. SG90 gears are audible.
+
 ## Electromechanical dot (replaces a coin motor)
 
 `em_cell/` holds a pin that rises and stays up without power, one module per
