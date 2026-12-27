@@ -216,6 +216,50 @@ Flat and thin, it prints supportless, flat side down, same as the top panel.
 | Degenerate triangles | 0 |
 | Total | 1,932 triangles, 83,489.0 mm3 |
 
+## Electromechanical dot (replaces a coin motor)
+
+`em_cell/` holds a pin that rises and stays up without power, one module per
+motor hole, for the panel that is **already printed** (no new cuts).
+Open `em_cell_3d.html` for the animated model. **Designed and simulated only;
+nothing has been printed or measured yet.**
+
+The mechanism is Vijay's [Electromechanical Refreshable Braille Module](https://hackaday.io/project/191181-electromechanical-refreshable-braille-module)
+(V12): a cored coil flips a magnet inside an eccentric cam, the cam lifts the
+pin. The geometry here is drawn from scratch from measurements of that CAD, not
+copied. The project page states no licence, so credit it and ask the author
+before publishing or selling anything based on it.
+
+| | Original V12 | This module |
+|---|---|---|
+| Layout | 6 dots at 3.1 mm in one block | 1 dot per block, on the panel's 30 mm grid |
+| Magnet | 1 x 0.5 mm | 4 x 2 mm |
+| Ferrite core | 1 x 10 mm | 4 x 15 mm |
+| Coil | 2.5 mm OD, 0.05 mm wire | 10 mm OD, 0.15 mm wire, ~595 turns, ~14 ohm |
+| Pin | 1.6 mm | 5 mm, 1.49 mm travel |
+| Body | 19.7 x 7.4 mm | 21 x 15 mm, 36.3 mm deep below the panel |
+
+Per module: `collar`, `pin`, `upper`, `cam`, `lower`, `bobbin` (all .stl), one
+4 x 2 mm N52 magnet, one 4 x 15 mm ferrite rod, two M2 x 25 screws, a small
+21 x 15 mm board, 0.15 mm enamelled wire. Print the cam and pin in resin.
+
+Assembly: glue the magnet in the cam and wind the bobbin. Push the collar
+through the panel from above and glue it into `upper` from below, which clamps
+the panel. Drop in the pin, then the cam in `lower`, close, and fit the two
+screws through the board.
+
+- **Driver:** the coil needs current in both directions, which the ULN2803A
+  cannot do. Use an H-bridge per dot (3 x DRV8833), one 50 ms pulse at a time.
+- **Estimates** (`tools/em_cell_magnetics.py`): 5 V, 0.36 A, 1.8 W during the
+  pulse, 0 W after it. The pulse has about 4-5 times the torque needed to lift
+  the pin, but only about 2 g to spare against a finger at the worst angle, so
+  raise the dots **before** the learner touches them. Once up, the cam is over
+  centre and a finger cannot push it down.
+- **Checks:** `python tools/gen_em_cell.py` (needs numpy, manifold3d) tests every
+  part for watertightness, collisions over the whole swing, the stops, and the
+  fit against the real `top_panel.stl`, and writes nothing if one fails.
+
+Build and test **one** module before making six.
+
 ## Known gap
 
 `3d_preview.html` hardcodes its own copy of the geometry and still shows the
