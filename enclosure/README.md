@@ -228,7 +228,9 @@ Why not the magnetic dot below: it stalls under about 2.5 g, and a magnet large
 enough to lift a finger would also flip its neighbours 30 mm away.
 
 Per dot: `housing`, `cam`, `pin`, `collar` (.stl), one SG90 with its own screws.
-Housing on an FDM printer; cam and pin in resin or fine FDM.
+Housing on an FDM printer; cam and pin in resin or fine FDM. The STLs are already
+lying the right way up; only the pin needs support, under its disc.
+`servo_print_guide.html` shows every part, how many to print, and how they stack.
 
 1. **Measure your SG90 first.** Clones differ; set the numbers at the top of
    `tools/gen_servo_cell.py` and rerun it.

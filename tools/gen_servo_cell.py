@@ -44,19 +44,19 @@ def pin_height(turn):                                 # flat foot rests on the h
 
 def make_cam():
     """Local z = 0 is the low track. At turn 0 the low flats face +-y, under the feet."""
+    s = ZS - ZT; b = s - SPL_H + .3                   # shaft top and flat underside in this frame
     a = np.arange(0, 360, 1.5); n = len(a); v, t = [], []
     for d in a:
-        c, s, h = math.cos(math.radians(d)), math.sin(math.radians(d)), prof(90 - d)
-        v += [(RI * c, RI * s, -2), (RO * c, RO * s, -2), (RO * c, RO * s, h), (RI * c, RI * s, h)]
+        c, s_, h = math.cos(math.radians(d)), math.sin(math.radians(d)), prof(90 - d)
+        v += [(RI * c, RI * s_, b), (RO * c, RO * s_, b), (RO * c, RO * s_, h), (RI * c, RI * s_, h)]
     for i in range(n):
         p, q = 4 * i, 4 * ((i + 1) % n)
         for k in range(4):
             j = (k + 1) % 4; t += [(p + k, p + j, q + j), (p + k, q + j, q + k)]
     ring = Manifold(Mesh(vert_properties=np.array(v, np.float32), tri_verts=np.array(t, np.uint32)))
     if ring.volume() < 0: ring = Manifold(Mesh(vert_properties=np.array(v, np.float32), tri_verts=np.array(t, np.uint32)[:, ::-1]))
-    s = ZS - ZT                                       # shaft top in this frame
-    hub = cyl(RI + .3, s - SPL_H + .3, s + 1.2) - cyl(SPL_D / 2, -20, s) - cyl(1.25, -20, 5)
-    return ring + hub - box(-RO - 1, -RO + .7, -.5, .5, -3, 0)      # notch: marks the end away from the cable
+    hub = cyl(RI + .3, b, s + 1.2) - cyl(SPL_D / 2, -20, s) - cyl(1.25, -20, 5)
+    return ring + hub - box(-RO - 1, -RO + .7, -.5, .5, -5, 0)      # notch: marks the end away from the cable
 
 def make_pin():
     """Origin at the underside of the feet."""
@@ -132,13 +132,16 @@ def checks():
     walls = Manifold(Mesh(vert_properties=np.asarray(wv - [0, 0, wv[:, 2].max() + PANEL_T], np.float32), tri_verts=np.asarray(wt, np.uint32)))
     ok('case walls load', walls.volume() > 1e4, f'{walls.volume():.0f} mm3')
     ok('modules clear the printed walls', (g := min(m.min_gap(walls, 60) for m in mods)) > 1, f'{g:.1f} mm')
+    bv, bt = read_stl(ROOT / 'enclosure' / 'case_base.stl')           # cover 2.8 mm thick, bosses up into the box
+    base = Manifold(Mesh(vert_properties=np.asarray(bv - [0, 0, PANEL_T + INNER_DEPTH + 2.8], np.float32), tri_verts=np.asarray(bt, np.uint32)))
+    ok('modules clear the base cover and its bosses', base.volume() > 1e4 and (g := min(m.min_gap(base, 60) for m in mods)) > 1, f'{g:.1f} mm')
     low = -Z_BASE - PANEL_T; ok('fits above the base cover', low < INNER_DEPTH - 3, f'{low:.1f} of {INNER_DEPTH} mm, {INNER_DEPTH - low:.1f} free')
     if bad: sys.exit('FAILED: ' + ', '.join(bad))
     return v, t
 
 def main():
     pv, pt = checks(); OUT.mkdir(exist_ok=True)
-    for n, m in PRINT.items(): em.write_stl(OUT / f'{n}.stl', m.rotate([180, 0, 0]) if n in ('collar', 'pin') else m)
+    for n, m in PRINT.items(): em.write_stl(OUT / f'{n}.stl', m.rotate([180, 0, 0]) if n in ('collar', 'housing') else m)   # flat side on the bed
     import base64
     b = lambda a, d: base64.b64encode(np.asarray(a, d).tobytes()).decode(); mesh = lambda v, t: dict(v=b(v, '<f4'), t=b(t, '<u4'))
     data = dict(parts={n: mesh(*tri(m)) for n, m in PARTS.items()}, panel=mesh(pv, pt), pos=MOTOR_POS, side=[side(i) for i in range(6)],
