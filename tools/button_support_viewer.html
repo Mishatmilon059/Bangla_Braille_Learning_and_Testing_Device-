@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Button-এর frame আর খুঁটি</title>
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  body { font: 16px/1.55 "Nirmala UI", "Noto Sans Bengali", "Segoe UI", sans-serif; color: #14231a; background: #eef3f0; padding: 24px; }
+  main { max-width: 1120px; margin: auto; } h1 { font-size: 26px; line-height: 1.3; } h2 { font-size: 20px; margin: 28px 0 6px; } p.s { color: #4b5c52; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; margin: 12px 0; } .g { display: flex; gap: 6px; }
+  button { font: inherit; padding: 6px 14px; border: 1px solid #b9c8bf; border-radius: 6px; background: #fff; color: inherit; cursor: pointer; }
+  button[aria-pressed=true] { background: #166534; border-color: #166534; color: #fff; }
+  button:focus-visible, input:focus-visible { outline: 3px solid #86c99b; outline-offset: 1px; }
+  label { display: flex; gap: 8px; align-items: center; } input[type=range] { width: 190px; } input { accent-color: #166534; }
+  #v { height: min(64vh, 580px); background: #fff; border-radius: 8px; overflow: hidden; } #v canvas { display: block; touch-action: pan-y; cursor: grab; }
+  .t { overflow-x: auto; background: #fff; border-radius: 8px; } table { border-collapse: collapse; width: 100%; font-size: 15px; } th, td { text-align: left; padding: 9px 14px; border-top: 1px solid #e1e9e4; } tr:first-child th { border-top: 0; }
+  code { font-family: Consolas, monospace; font-size: 13.5px; } @media (max-width: 600px) { body { padding: 14px; } }
+</style>
+</head>
+<body><main>
+<h1>Button চাপলে board আর দেবে যাবে না</h1>
+<p class="s">চাপ যায় cap → switch → frame → খুঁটি → base → টেবিলে। Top panel-এ চাপ পড়ে না। Mouse দিয়ে ঘোরাও।</p>
+<div class="row">
+  <div class="g" id="kind"><button data-v="keyboard">Keyboard switch</button><button data-v="12x12">পুরোনো 12×12 button</button></div>
+  <label>খুলে আলাদা করো <input type="range" id="ex" min="0" max="1" step="0.01" value="0"></label>
+  <label id="pl">চাপো <input type="range" id="pr" min="0" max="1" step="0.01" value="0"></label>
+  <label><input type="checkbox" id="cut"> কেটে ভেতর দেখাও</label>
+  <label><input type="checkbox" id="lid" checked> Top panel</label>
+</div>
+<div id="v"></div>
+<p class="s" id="cap"></p>
+<h2>কতটা দাবে (১ কেজি চাপে, হিসাব)</h2>
+<div class="t"><table id="sag"></table></div>
+<p class="s">Print করা PLA ধরে হিসাব, মাপা নয়। জোড়ার ফাঁকের জন্য আসলে একটু বেশি হবে।</p>
+<h2>যা print করতে হবে</h2>
+<div class="t"><table>
+<tr><th>File</th><th>কয়টা</th><th>কাজ</th></tr>
+<tr><td><code>base_with_pillars.stl</code></td><td>১</td><td>Base, খুঁটিসহ। <code>case_base.stl</code>-এর বদলে এটা</td></tr>
+<tr><td><code>frame_keyboard.stl</code></td><td>১</td><td>৭টি keyboard switch ধরে রাখে</td></tr>
+<tr><td><code>cap_dot.stl</code>, <code>cap_submit.stl</code></td><td>৬ + ১</td><td>গোল cap dot-এর, চারকোনা cap submit-এর। ওপরে rubber pad আঠা দিয়ে লাগবে</td></tr>
+<tr><td><code>frame_12x12.stl</code></td><td>১</td><td>শুধু পুরোনো button রাখলে, keyboard frame আর cap-এর বদলে</td></tr>
+<tr><td><code>pillar_loose.stl</code>, <code>post_loose.stl</code></td><td>১০ + ৬</td><td>শুধু base আগেই print হয়ে থাকলে, আঠা দিয়ে বসবে</td></tr>
+</table></div>
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const D = /*GEOM*/null, $ = s => document.querySelector(s);
+/*GEO*/
+const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -84);              // cuts through dots 2 and 5
+const mat = (c, o = 1) => new THREE.MeshStandardMaterial({ color: c, roughness: .65, side: THREE.DoubleSide, transparent: o < 1, opacity: o, depthWrite: o >= 1 });
+const G = {}; for (const k in D.parts) G[k] = geo(D.parts[k]);
+const scene = new THREE.Scene(); scene.background = new THREE.Color('#ffffff'); const cam = new THREE.PerspectiveCamera(30, 1, 1, 5000); cam.up.set(0, 0, 1);
+const R = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); R.setPixelRatio(Math.min(devicePixelRatio, 2)); $('#v').append(R.domElement);
+scene.add(new THREE.HemisphereLight('#fff', '#8fa096', .75)); const l = new THREE.DirectionalLight('#fff', .6); l.position.set(-60, -90, 140); scene.add(l);
+const M = { panel: mat('#dfe7e2'), walls: mat('#a9bdb1', .3), base: mat('#8fa9c4'), frame: mat('#d9a227'), sw: mat('#4a5560'), stem: mat('#b3452f'), cap: mat('#f4f4ef'), sub: mat('#f2cf4a') };
+const add = (k, m, x = 0, y = 0) => { const o = new THREE.Mesh(G[k], M[m]); o.position.set(x, y, 0); scene.add(o); return o; };
+const panel = add('panel', 'panel'), walls = add('walls', 'walls'), base = add('base_with_pillars', 'base'), fr = { keyboard: add('frame_keyboard', 'frame'), '12x12': add('frame_12x12', 'frame') };
+panel.position.z = -2.8; walls.position.z = -48;
+const kb = D.btn.map(([x, y], i) => [add('mx', 'sw', x, y), add('stem', 'stem', x, y), add(i === 6 ? 'cap_submit' : 'cap_dot', i === 6 ? 'sub' : 'cap', x, y)]), old = D.btn.map(([x, y]) => add('tact', 'sw', x, y));
+let kind = 'keyboard', az = -1.05, el = .55, rad = 420; const T = new THREE.Vector3(115, 70, -22), bn = (x, d) => x.toFixed(d).replace(/\d/g, c => '০১২৩৪৫৬৭৮৯'[c]);
+function draw() {
+  const x = +$('#ex').value, p = +$('#pr').value * D.travel, k = kind === 'keyboard', cut = $('#cut').checked;
+  panel.visible = $('#lid').checked; panel.position.z = -2.8 + 45 * x; walls.position.z = -48 - 20 * x; base.position.z = -75 * x; fr.keyboard.visible = k; fr['12x12'].visible = !k; fr[kind].position.z = -12 * x;
+  kb.forEach(([a, b, c]) => { a.visible = b.visible = c.visible = k; a.position.z = 12 * x; b.position.z = 12 * x - p; c.position.z = 70 * x - p; }); old.forEach(o => { o.visible = !k; o.position.z = 14 * x; });
+  R.clippingPlanes = cut ? [plane] : []; $('#pl').style.display = k ? '' : 'none';
+  $('#cap').textContent = 'নীল: base আর খুঁটি। হলুদ: frame। ' + (k ? 'কালো: keyboard switch, লাল: তার নড়ার অংশ, সাদা: cap, হলুদ চারকোনা cap: submit।' : 'কালো: পুরোনো button। তার মাথায় এখন যে cap আছে সেটা আঁকা নেই।') + ' বাঁ দিকের ৬টা সরু খুঁটি dot-এর পাশে board ধরে রাখে।';
+  const c = Math.cos(el), q = rad * (1 + .35 * x) * Math.max(1, 1.5 / cam.aspect), t = T.clone(); t.z -= 12 * x; cam.position.set(t.x + q * c * Math.cos(az), t.y + q * c * Math.sin(az), t.z + q * Math.sin(el)); cam.lookAt(t); R.render(scene, cam);
+}
+function size() { const v = $('#v'); R.setSize(v.clientWidth, v.clientHeight); cam.aspect = v.clientWidth / v.clientHeight; cam.updateProjectionMatrix(); draw(); }
+const pick = k => { kind = k; document.querySelectorAll('#kind button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === k)); draw(); };
+$('#kind').onclick = e => e.target.dataset.v && pick(e.target.dataset.v); for (const s of ['#ex', '#pr', '#lid']) $(s).oninput = draw;
+$('#cut').oninput = () => { if ($('#cut').checked) { az = -1.57; el = .14; rad = 260; } else { az = -1.05; el = .55; rad = 420; } draw(); };
+let p0; const e = R.domElement; e.onpointerdown = v => { p0 = [v.clientX, v.clientY]; e.setPointerCapture(v.pointerId); }; e.onpointerup = e.onpointercancel = () => p0 = 0;
+e.onpointermove = v => { if (!p0) return; az -= (v.clientX - p0[0]) * .01; el = Math.max(-1.4, Math.min(1.5, el + (v.clientY - p0[1]) * .01)); p0 = [v.clientX, v.clientY]; draw(); };
+const r = D.res, f = x => x < .01 ? '০.০১ mm-এর কম' : bn(x, 2) + ' mm';
+$('#sag').innerHTML = `<tr><th></th><th>এখন, শুধু panel</th><th>Frame আর খুঁটিসহ</th></tr><tr><td>Button-এর জায়গায়</td><td>${f(r.before)}</td><td>${f(Math.max(r.mx, r.tact))}</td></tr><tr><td>Dot-এর জায়গায়</td><td>${f(r.m0)}</td><td>${f(r.m1)}</td></tr>`;
+addEventListener('resize', size); pick('keyboard'); size();
+</script>
+</body>
+</html>

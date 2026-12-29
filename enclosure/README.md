@@ -216,6 +216,39 @@ Flat and thin, it prints supportless, flat side down, same as the top panel.
 | Degenerate triangles | 0 |
 | Total | 1,932 triangles, 83,489.0 mm3 |
 
+## Button frame and pillars: a press no longer bends the panel (recommended)
+
+`button_support/` carries a press from the switch through a rigid frame and ten
+pillars into the base, so the top panel takes no load. Six thin posts hold up the
+rest of the panel. The panel that is already printed is used as it is. Open
+`button_support_3d.html` to look inside. **Designed and calculated only; nothing
+has been printed or measured yet.**
+
+| File | Qty | Note |
+|---|---|---|
+| `base_with_pillars.stl` | 1 | Print this **instead of** `case_base.stl` |
+| `frame_keyboard.stl` | 1 | Holds 7 keyboard switches (Cherry MX size) under the panel |
+| `cap_dot.stl`, `cap_submit.stl` | 6 + 1 | Round for dots, square for submit; glue a rubber pad on top |
+| `frame_12x12.stl` | 1 | Only when keeping the 12 x 12 push buttons; no caps needed |
+| `pillar_loose.stl`, `post_loose.stl` | 10 + 6 | Only when `case_base.stl` is already printed: glue them down |
+
+PLA or PETG, 0.2 mm layers, 40% infill for the frame and base. All lie the right
+way up and need no support.
+
+1. **Measure one switch first.** The housing must be 14 mm wide and end about
+   6.6 mm above its rim; the 12 x 12 body about 6.0 mm tall without the plunger.
+   The numbers are at the top of `tools/gen_button_support.py`.
+2. Print **one cap** and try it on a switch; adjust the cross slot if it is loose.
+3. Click the switches into the frame and solder one leg to the GPIO, one to GND.
+4. Set the frame on the pillars, put 0.2 mm double-sided tape on its top edge,
+   close the panel and tighten the four M3 screws. This clamps everything.
+5. Push the caps on from above, through the panel holes.
+
+A 1 kg push, calculated for printed PLA: the panel alone sinks 0.48 mm, with the
+frame under 0.01 mm; beside the dots 0.49 mm becomes 0.06 mm. Real joints add a
+little. `python tools/gen_button_support.py --check` tests the fit against the
+printed panel, walls, servo dots, speaker and an ESP32 board, and the stiffness.
+
 ## Servo dot: pushes up under a resting finger (recommended)
 
 `servo_cell/` replaces each coin motor with an SG90 servo turning a ring cam
@@ -301,7 +334,13 @@ screws through the board.
 
 Build and test **one** module before making six.
 
-## Known gap
+## Known gaps
+
+**The button holes in `top_panel.stl` are 11.4 mm square, not 12.4.** The corner
+arcs in `tools/gen_top_panel_3d.py` are wound backwards, which pulls each side in
+by 0.5 mm. A 12 mm button body cannot enter from below, so it hangs under the
+panel instead of being captured by it as described above. The laser drawing is
+correct. The button frame above works with the holes as they are.
 
 `3d_preview.html` hardcodes its own copy of the geometry and still shows the
 older layout: round button holes, a different grid, and a smaller grill. It is
